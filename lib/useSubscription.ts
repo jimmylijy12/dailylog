@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useSupabaseClient } from "./useSupabaseClient";
 
@@ -22,7 +22,9 @@ interface SubscriptionState {
   status: SubscriptionStatus;
   trialEndsAt: string | null;
   isPro: boolean;
+  onboarded: boolean;
   refresh: () => Promise<void>;
+  markOnboarded: () => Promise<void>;
 }
 
 const PRO_STATUSES: SubscriptionStatus[] = ["active", "trialing"];
@@ -33,20 +35,34 @@ export function useSubscription(): SubscriptionState {
   const supabase = useSupabaseClient();
   const [status, setStatus] = useState<SubscriptionStatus>(null);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
+  const [onboarded, setOnboarded] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Bumped at the start of every refresh() call; a call only applies its
+  // result if it's still the most recent one by the time it resolves. This
+  // guards against an older, slower request landing after a newer one and
+  // clobbering fresher state (e.g. the checkout-success poll firing
+  // refresh() every 1.5s -- responses aren't guaranteed to resolve in order).
+  const requestIdRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => requestIdRef.current === requestId;
+
     if (!isSignedIn) {
+      if (!isCurrent()) return;
       setStatus(null);
       setTrialEndsAt(null);
+      setOnboarded(false);
       setLoading(false);
       return;
     }
 
     const { data, error } = await supabase
       .from("subscriptions")
-      .select("status, trial_ends_at")
+      .select("status, trial_ends_at, onboarded")
       .maybeSingle();
+
+    if (!isCurrent()) return;
 
     if (error) {
       // Fail closed on access, but don't clobber a previously-known-good
@@ -67,9 +83,12 @@ export function useSubscription(): SubscriptionState {
         trial_ends_at: trialEndsAtIso,
       });
 
+      if (!isCurrent()) return;
+
       if (!startError) {
         setStatus("free_trial");
         setTrialEndsAt(trialEndsAtIso);
+        setOnboarded(false);
         setLoading(false);
         return;
       }
@@ -81,19 +100,32 @@ export function useSubscription(): SubscriptionState {
       console.error("Failed to start trial, re-fetching", startError);
       const { data: retryData, error: retryError } = await supabase
         .from("subscriptions")
-        .select("status, trial_ends_at")
+        .select("status, trial_ends_at, onboarded")
         .maybeSingle();
+      if (!isCurrent()) return;
       if (retryError) console.error("Retry fetch also failed", retryError);
       setStatus((retryData?.status as SubscriptionStatus) ?? null);
       setTrialEndsAt(retryData?.trial_ends_at ?? null);
+      setOnboarded(retryData?.onboarded ?? false);
       setLoading(false);
       return;
     }
 
     setStatus((data.status as SubscriptionStatus) ?? null);
     setTrialEndsAt(data.trial_ends_at ?? null);
+    setOnboarded(data.onboarded ?? false);
     setLoading(false);
   }, [isSignedIn, supabase]);
+
+  const markOnboarded = useCallback(async () => {
+    setOnboarded(true);
+    // No filter needed -- RLS already scopes updates to the caller's own row.
+    const { error } = await supabase.from("subscriptions").update({ onboarded: true });
+    if (error) {
+      console.error("Failed to persist onboarded flag, re-fetching", error);
+      await refresh();
+    }
+  }, [supabase, refresh]);
 
   useEffect(() => {
     refresh();
@@ -104,6 +136,8 @@ export function useSubscription(): SubscriptionState {
     status,
     trialEndsAt,
     isPro: PRO_STATUSES.includes(status),
+    onboarded,
     refresh,
+    markOnboarded,
   };
 }

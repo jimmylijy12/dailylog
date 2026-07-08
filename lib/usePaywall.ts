@@ -14,7 +14,10 @@ interface PaywallStatus {
   trialMsRemaining: number;
   /** True once the trial has ended and the user still isn't on Pro. */
   locked: boolean;
+  /** DB-backed, not Clerk's unsafeMetadata -- avoids a stale-client-cache flash on login. */
+  onboarded: boolean;
   refreshSubscription: () => Promise<void>;
+  markOnboarded: () => Promise<void>;
 }
 
 /**
@@ -33,7 +36,9 @@ export function usePaywall(): PaywallStatus {
       trialActive: false,
       trialMsRemaining: 0,
       locked: false,
+      onboarded: false,
       refreshSubscription: subscription.refresh,
+      markOnboarded: subscription.markOnboarded,
     };
   }
 
@@ -49,6 +54,8 @@ export function usePaywall(): PaywallStatus {
     trialActive,
     trialMsRemaining,
     locked: PAYWALL_ENABLED && !subscription.isPro && !trialActive,
+    onboarded: subscription.onboarded,
     refreshSubscription: subscription.refresh,
+    markOnboarded: subscription.markOnboarded,
   };
 }

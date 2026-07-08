@@ -68,6 +68,10 @@ export function Onboarding({ onComplete, onCheckoutRedirecting }: OnboardingProp
     setBillingError(null);
     try {
       await saveOnboardingAnswers();
+      // Mark onboarded now -- otherwise the redirect back from Stripe would
+      // land on this same onboarding screen instead of the dashboard, since
+      // Home gates on the DB-backed onboarded flag, not local state.
+      await onComplete();
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

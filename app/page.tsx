@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth, useUser } from "@clerk/nextjs";
+import { useAuth } from "@clerk/nextjs";
 import { View } from "@/lib/types";
 import { useJournalApp } from "@/lib/useJournalApp";
 import { todayKey, dayTabLabel, journalTitle } from "@/lib/dates";
 import { Landing } from "@/components/Landing";
 import { Onboarding } from "@/components/Onboarding";
 import { Paywall } from "@/components/Paywall";
+import { CheckoutSuccess } from "@/components/CheckoutSuccess";
 import { usePaywall } from "@/lib/usePaywall";
 import { Sidebar } from "@/components/Sidebar";
 import { DayPage } from "@/components/DayPage";
@@ -309,12 +310,11 @@ function JournalApp() {
 
 export default function Home() {
   const { isLoaded: authLoaded, isSignedIn } = useAuth();
-  const { user, isLoaded: userLoaded } = useUser();
-  const [forceOnboarded, setForceOnboarded] = useState(false);
   const paywall = usePaywall();
   const [confirmingCheckout, setConfirmingCheckout] = useState(false);
   const [checkoutSyncDelayed, setCheckoutSyncDelayed] = useState(false);
   const [redirectingToCheckout, setRedirectingToCheckout] = useState(false);
+  const [subscriptionConfirmed, setSubscriptionConfirmed] = useState(false);
   // Captured once via the lazy useState initializer, before anything strips
   // the query param -- reading window.location.search fresh inside the
   // effect body races with React Strict Mode's double-invoke in dev, since
@@ -324,6 +324,15 @@ export default function Home() {
     if (typeof window === "undefined") return false;
     return new URLSearchParams(window.location.search).get("checkout") === "success";
   });
+
+  // The poll loop below runs inside an effect closure captured once (see the
+  // eslint-disable at the bottom), so `paywall.locked` as seen there is
+  // whatever it was on that first render -- never updated. Route through a
+  // ref so each iteration can check the *current* locked state instead of a
+  // stale one, otherwise a successful subscription still burns the full
+  // ~45s poll window before the UI notices.
+  const paywallRef = useRef(paywall);
+  paywallRef.current = paywall;
 
   useEffect(() => {
     if (!isCheckoutSuccess) return;
@@ -342,8 +351,13 @@ export default function Home() {
     const poll = async () => {
       if (cancelled) return;
       attempts++;
-      await paywall.refreshSubscription();
+      await paywallRef.current.refreshSubscription();
       if (cancelled) return;
+      if (!paywallRef.current.locked) {
+        setConfirmingCheckout(false);
+        setSubscriptionConfirmed(true);
+        return;
+      }
       if (attempts >= MAX_ATTEMPTS) {
         setConfirmingCheckout(false);
         setCheckoutSyncDelayed(true);
@@ -359,7 +373,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCheckoutSuccess]);
 
-  if (!authLoaded || !userLoaded) return null;
+  if (!authLoaded) return null;
   if (!isSignedIn) return <Landing />;
 
   if (redirectingToCheckout) {
@@ -370,17 +384,21 @@ export default function Home() {
     );
   }
 
-  const onboarded = forceOnboarded || user?.unsafeMetadata?.onboarded === true;
-  if (!onboarded) {
+  if (paywall.loading) return null;
+
+  if (!paywall.onboarded) {
     return (
       <Onboarding
-        onComplete={() => setForceOnboarded(true)}
+        onComplete={paywall.markOnboarded}
         onCheckoutRedirecting={setRedirectingToCheckout}
       />
     );
   }
 
-  if (paywall.loading) return null;
+  if (subscriptionConfirmed) {
+    return <CheckoutSuccess onContinue={() => setSubscriptionConfirmed(false)} />;
+  }
+
   if (confirmingCheckout && paywall.locked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
