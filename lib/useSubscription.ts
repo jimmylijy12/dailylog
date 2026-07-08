@@ -31,7 +31,7 @@ const PRO_STATUSES: SubscriptionStatus[] = ["active", "trialing"];
 const TRIAL_MS = 24 * 60 * 60 * 1000;
 
 export function useSubscription(): SubscriptionState {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, userId } = useAuth();
   const supabase = useSupabaseClient();
   const [status, setStatus] = useState<SubscriptionStatus>(null);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
@@ -119,13 +119,25 @@ export function useSubscription(): SubscriptionState {
 
   const markOnboarded = useCallback(async () => {
     setOnboarded(true);
-    // No filter needed -- RLS already scopes updates to the caller's own row.
-    const { error } = await supabase.from("subscriptions").update({ onboarded: true });
-    if (error) {
-      console.error("Failed to persist onboarded flag, re-fetching", error);
+    if (!userId) return;
+    // PostgREST rejects any UPDATE with no filter at all ("UPDATE requires
+    // a WHERE clause"), even though RLS alone would already scope this to
+    // the caller's own row -- so an explicit .eq() is required, not
+    // optional. .select() lets us confirm a row actually came back, since a
+    // filter that matches nothing still reports no `error`.
+    const { data, error } = await supabase
+      .from("subscriptions")
+      .update({ onboarded: true })
+      .eq("user_id", userId)
+      .select("user_id");
+    if (error || !data || data.length === 0) {
+      console.error(
+        "Failed to persist onboarded flag, re-fetching",
+        error ?? "zero rows affected"
+      );
       await refresh();
     }
-  }, [supabase, refresh]);
+  }, [supabase, refresh, userId]);
 
   useEffect(() => {
     refresh();
