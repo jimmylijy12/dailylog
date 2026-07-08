@@ -308,33 +308,45 @@ function JournalApp() {
 }
 
 export default function Home() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const { user } = useUser();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
+  const { user, isLoaded: userLoaded } = useUser();
   const [forceOnboarded, setForceOnboarded] = useState(false);
   const paywall = usePaywall();
   const [confirmingCheckout, setConfirmingCheckout] = useState(false);
+  const [checkoutSyncDelayed, setCheckoutSyncDelayed] = useState(false);
   const [redirectingToCheckout, setRedirectingToCheckout] = useState(false);
+  // Captured once via the lazy useState initializer, before anything strips
+  // the query param -- reading window.location.search fresh inside the
+  // effect body races with React Strict Mode's double-invoke in dev, since
+  // the first invocation's replaceState() erases the param before the
+  // second (persisting) invocation re-checks it.
+  const [isCheckoutSuccess] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("checkout") === "success";
+  });
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (new URLSearchParams(window.location.search).get("checkout") !== "success") {
-      return;
-    }
+    if (!isCheckoutSuccess) return;
     window.history.replaceState({}, "", window.location.pathname);
     setConfirmingCheckout(true);
+    setCheckoutSyncDelayed(false);
 
     // The webhook that marks the subscription active can land a beat after
-    // the redirect back from Stripe, so poll briefly instead of flashing
-    // the paywall at someone who just paid.
+    // the redirect back from Stripe -- real production webhook latency runs
+    // noticeably longer than local `stripe listen` testing did, so poll for
+    // up to ~45s before giving up, instead of flashing the paywall at
+    // someone who just paid.
     let cancelled = false;
     let attempts = 0;
+    const MAX_ATTEMPTS = 30;
     const poll = async () => {
       if (cancelled) return;
       attempts++;
       await paywall.refreshSubscription();
       if (cancelled) return;
-      if (attempts >= 6) {
+      if (attempts >= MAX_ATTEMPTS) {
         setConfirmingCheckout(false);
+        setCheckoutSyncDelayed(true);
         return;
       }
       setTimeout(poll, 1500);
@@ -345,9 +357,9 @@ export default function Home() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isCheckoutSuccess]);
 
-  if (!isLoaded) return null;
+  if (!authLoaded || !userLoaded) return null;
   if (!isSignedIn) return <Landing />;
 
   if (redirectingToCheckout) {
@@ -373,6 +385,28 @@ export default function Home() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <p className="text-sm text-muted">Finishing up…</p>
+      </div>
+    );
+  }
+  if (checkoutSyncDelayed && paywall.locked) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+        <p className="text-sm font-medium text-foreground">
+          Still confirming your subscription…
+        </p>
+        <p className="text-sm text-muted max-w-sm">
+          This is taking longer than usual, but your payment likely went
+          through. Try checking again in a moment.
+        </p>
+        <button
+          onClick={() => {
+            setCheckoutSyncDelayed(false);
+            paywall.refreshSubscription();
+          }}
+          className="mt-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent text-accent-foreground hover:opacity-90 transition-opacity"
+        >
+          Check again
+        </button>
       </div>
     );
   }
