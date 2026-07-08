@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BookIcon } from "@/components/icons";
 
 export const metadata = {
   title: "Terms of Service — DailyLog",
@@ -10,8 +11,8 @@ export default function TermsPage() {
       <header className="border-b border-border">
         <div className="max-w-3xl mx-auto px-6 h-16 flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-accent text-accent-foreground text-sm font-semibold flex items-center justify-center">
-              D
+            <span className="w-7 h-7 rounded-lg bg-accent text-accent-foreground flex items-center justify-center">
+              <BookIcon width={15} height={15} />
             </span>
             <span className="text-[15px] font-semibold text-foreground">
               DailyLog

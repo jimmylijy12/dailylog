@@ -51,8 +51,8 @@ export function Landing() {
       >
         <div className="flex items-center justify-between px-8 h-16 max-w-6xl mx-auto w-full">
           <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-accent text-accent-foreground text-sm font-semibold flex items-center justify-center">
-              D
+            <span className="w-7 h-7 rounded-lg bg-accent text-accent-foreground flex items-center justify-center">
+              <BookIcon width={15} height={15} />
             </span>
             <span className="text-[15px] font-semibold text-foreground">
               DailyLog

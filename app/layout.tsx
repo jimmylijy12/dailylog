@@ -33,7 +33,7 @@ export default function RootLayout({
         <head>
           <script
             dangerouslySetInnerHTML={{
-              __html: `(function(){try{var t=localStorage.getItem('journal-app-theme');if(!t||t==='system'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}if(t==='dark')document.documentElement.classList.add('dark');var a=localStorage.getItem('journal-app-accent');if(a)document.documentElement.setAttribute('data-accent',a);}catch(e){}})();`,
+              __html: `(function(){try{var t=localStorage.getItem('journal-app-theme');if(t==='system'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}else if(!t){t='light';}if(t==='dark')document.documentElement.classList.add('dark');var a=localStorage.getItem('journal-app-accent');if(a)document.documentElement.setAttribute('data-accent',a);}catch(e){}})();`,
             }}
           />
         </head>

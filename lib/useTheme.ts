@@ -20,7 +20,7 @@ export function useTheme() {
 
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
-    const initialMode: ThemeMode = stored ?? "system";
+    const initialMode: ThemeMode = stored ?? "light";
     setModeState(initialMode);
     setResolved(initialMode === "system" ? resolveSystemTheme() : initialMode);
     setMounted(true);

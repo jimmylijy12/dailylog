@@ -46,8 +46,8 @@ export function LandingDemo() {
       <div className="flex h-[440px]">
         <aside className="w-48 shrink-0 border-r border-border bg-background hidden sm:flex flex-col py-3 px-2">
           <div className="flex items-center gap-2 px-2 py-2 mb-2">
-            <span className="w-5 h-5 rounded-md bg-accent text-accent-foreground text-[10px] font-semibold flex items-center justify-center">
-              D
+            <span className="w-5 h-5 rounded-md bg-accent text-accent-foreground flex items-center justify-center">
+              <BookIcon width={11} height={11} />
             </span>
             <span className="text-xs font-semibold text-foreground">
               DailyLog
