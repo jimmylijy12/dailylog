@@ -31,7 +31,7 @@ const PRO_STATUSES: SubscriptionStatus[] = ["active", "trialing"];
 const TRIAL_MS = 24 * 60 * 60 * 1000;
 
 export function useSubscription(): SubscriptionState {
-  const { isSignedIn, userId } = useAuth();
+  const { isLoaded: authLoaded, isSignedIn, userId } = useAuth();
   const supabase = useSupabaseClient();
   const [status, setStatus] = useState<SubscriptionStatus>(null);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
@@ -47,6 +47,15 @@ export function useSubscription(): SubscriptionState {
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     const isCurrent = () => requestIdRef.current === requestId;
+
+    if (!authLoaded) {
+      // Clerk hasn't determined auth state yet -- isSignedIn is `undefined`
+      // here, not `false`. Treating that the same as "confirmed signed out"
+      // was the bug: it reset onboarded/loading to their signed-out values
+      // for one render, right before the real signed-in fetch resolved,
+      // which is what caused the onboarding-screen flash on refresh.
+      return;
+    }
 
     if (!isSignedIn) {
       if (!isCurrent()) return;
@@ -115,7 +124,7 @@ export function useSubscription(): SubscriptionState {
     setTrialEndsAt(data.trial_ends_at ?? null);
     setOnboarded(data.onboarded ?? false);
     setLoading(false);
-  }, [isSignedIn, supabase]);
+  }, [authLoaded, isSignedIn, supabase]);
 
   const markOnboarded = useCallback(async () => {
     setOnboarded(true);
