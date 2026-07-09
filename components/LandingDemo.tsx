@@ -7,6 +7,7 @@ import {
   BookIcon,
   CheckIcon,
   StarIcon,
+  GridIcon,
 } from "./icons";
 
 const sampleTodos = [
@@ -30,7 +31,7 @@ const navItems = [
   { icon: <CalendarIcon width={13} height={13} />, label: "Upcoming" },
   { icon: <BookIcon width={13} height={13} />, label: "Journals" },
   { icon: <StarIcon width={13} height={13} />, label: "Highlights" },
-  { icon: <CheckIcon width={13} height={13} />, label: "Completed" },
+  { icon: <GridIcon width={13} height={13} />, label: "Calendar" },
 ];
 
 export function LandingDemo() {

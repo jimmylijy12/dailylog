@@ -33,10 +33,17 @@ export async function POST(req: Request) {
   let customerId = existing?.stripe_customer_id as string | undefined;
   if (!customerId) {
     const user = await currentUser();
-    const customer = await stripe.customers.create({
-      email: user?.primaryEmailAddress?.emailAddress,
-      metadata: { clerkUserId: userId },
-    });
+    // Idempotency key scoped to this user: if they double-click Subscribe
+    // or have two tabs open, concurrent requests that both miss the
+    // `existing` lookup above (it's only populated later by the webhook)
+    // resolve to the same Stripe customer instead of creating duplicates.
+    const customer = await stripe.customers.create(
+      {
+        email: user?.primaryEmailAddress?.emailAddress,
+        metadata: { clerkUserId: userId },
+      },
+      { idempotencyKey: `customer-create-${userId}` }
+    );
     customerId = customer.id;
   }
 

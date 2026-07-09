@@ -13,14 +13,14 @@ interface DayFeedItemProps {
   onAddJournal: () => void;
   onJournalTitleChange: (id: string, title: string) => void;
   onJournalContentChange: (id: string, content: string) => void;
-  onJournalAddImage: (id: string, file: File) => void;
+  onJournalAddImage: (id: string, file: File) => Promise<boolean>;
   onJournalDeleteImage: (id: string, imageId: string) => void;
   onJournalDelete: (id: string) => void;
-  onAddTodo: (text: string) => void;
+  onAddTodo: (text: string) => Promise<boolean>;
   onToggleTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
   onSetTodoDueDate: (id: string, dueDate: string | null) => void;
-  onAddHighlight: (text: string) => void;
+  onAddHighlight: (text: string) => Promise<boolean>;
   onDeleteHighlight: (id: string) => void;
 }
 

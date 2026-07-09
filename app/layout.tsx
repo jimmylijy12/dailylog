@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
+import { APP_URL } from "@/lib/appUrl";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,9 +14,25 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "DailyLog";
+const description = "A minimal daily journal and todo list";
+
 export const metadata: Metadata = {
-  title: "DailyLog",
-  description: "A minimal daily journal and todo list",
+  metadataBase: new URL(APP_URL),
+  title,
+  description,
+  openGraph: {
+    title,
+    description,
+    url: APP_URL,
+    siteName: title,
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+  },
 };
 
 export default function RootLayout({

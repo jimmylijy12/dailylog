@@ -18,14 +18,14 @@ interface DaysViewProps {
   onAddJournal: (date: string) => void;
   onJournalTitleChange: (id: string, title: string) => void;
   onJournalContentChange: (id: string, content: string) => void;
-  onJournalAddImage: (id: string, file: File) => void;
+  onJournalAddImage: (id: string, file: File) => Promise<boolean>;
   onJournalDeleteImage: (id: string, imageId: string) => void;
   onJournalDelete: (id: string) => void;
-  onAddTodo: (date: string, text: string) => void;
+  onAddTodo: (date: string, text: string) => Promise<boolean>;
   onToggleTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
   onSetTodoDueDate: (id: string, dueDate: string | null) => void;
-  onAddHighlight: (date: string, text: string) => void;
+  onAddHighlight: (date: string, text: string) => Promise<boolean>;
   onDeleteHighlight: (id: string) => void;
 }
 

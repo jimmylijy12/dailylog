@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 interface GridImage {
   id: string;
@@ -9,7 +9,7 @@ interface GridImage {
 
 interface ImageGridProps {
   images: GridImage[];
-  onAdd: (file: File) => void;
+  onAdd: (file: File) => Promise<boolean>;
   onDelete: (id: string) => void;
   addLabel?: string;
 }
@@ -21,12 +21,23 @@ export function ImageGrid({
   addLabel = "+ Add photo",
 }: ImageGridProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [uploadCount, setUploadCount] = useState(0);
+  const uploading = uploadCount > 0;
 
-  function handleFiles(files: FileList | null) {
+  async function handleFiles(files: FileList | null) {
     if (!files) return;
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/")) continue;
-      onAdd(file);
+    const toUpload = Array.from(files).filter((f) =>
+      f.type.startsWith("image/")
+    );
+    if (toUpload.length === 0) return;
+    setUploadCount((n) => n + toUpload.length);
+    // Sequential, not Promise.all -- keeps upload order predictable and
+    // avoids blasting Supabase Storage with N concurrent uploads if someone
+    // selects a big batch of photos at once. onAdd reports failures via the
+    // shared sync-error banner rather than throwing, so no try/catch needed.
+    for (const file of toUpload) {
+      await onAdd(file);
+      setUploadCount((n) => n - 1);
     }
   }
 
@@ -48,7 +59,7 @@ export function ImageGrid({
               <button
                 onClick={() => onDelete(img.id)}
                 aria-label="Remove image"
-                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity"
               >
                 ×
               </button>
@@ -70,9 +81,12 @@ export function ImageGrid({
       />
       <button
         onClick={() => inputRef.current?.click()}
-        className="text-sm text-muted hover:text-accent transition-colors"
+        disabled={uploading}
+        className="text-sm text-muted hover:text-accent transition-colors disabled:opacity-50 disabled:cursor-default"
       >
-        {addLabel}
+        {uploading
+          ? `Uploading${uploadCount > 1 ? ` ${uploadCount}` : ""}…`
+          : addLabel}
       </button>
     </div>
   );

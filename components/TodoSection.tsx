@@ -72,7 +72,7 @@ export function TodoRow({
                   : "text-muted hover:text-accent"
                 : active
                 ? "text-accent"
-                : "opacity-0 group-hover:opacity-100 text-muted hover:text-accent"
+                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted hover:text-accent"
             }`}
           >
             <CalendarIcon />
@@ -84,7 +84,7 @@ export function TodoRow({
       <button
         onClick={() => onDelete(todo.id)}
         aria-label="Delete todo"
-        className="opacity-0 group-hover:opacity-100 text-muted hover:text-accent text-sm transition-opacity"
+        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted hover:text-accent text-sm transition-opacity"
       >
         ×
       </button>
@@ -94,7 +94,7 @@ export function TodoRow({
 
 interface TodoSectionProps {
   todos: Todo[];
-  onAdd: (text: string) => void;
+  onAdd: (text: string) => Promise<boolean>;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
   onSetDueDate: (id: string, dueDate: string | null) => void;
@@ -109,10 +109,12 @@ export function TodoSection({
 }: TodoSectionProps) {
   const [draft, setDraft] = useState("");
 
-  function submit() {
+  async function submit() {
     if (!draft.trim()) return;
-    onAdd(draft);
-    setDraft("");
+    // Only clear the input once the todo actually saved -- otherwise a
+    // failed add silently throws away what the user typed.
+    const ok = await onAdd(draft);
+    if (ok) setDraft("");
   }
 
   return (
@@ -141,7 +143,7 @@ export function TodoSection({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
           }}
           placeholder="Add a task..."
           className="w-full text-sm bg-transparent outline-none placeholder:text-muted text-foreground"

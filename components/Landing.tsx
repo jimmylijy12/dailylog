@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarIcon, BookIcon, CheckIcon, StarIcon } from "./icons";
 import { LandingDemo } from "./LandingDemo";
 import { FadeIn } from "./FadeIn";
+import { usePlanPrices, formatPrice } from "@/lib/usePlanPrices";
 
 const features = [
   {
@@ -31,6 +32,11 @@ const features = [
 
 export function Landing() {
   const [headerVisible, setHeaderVisible] = useState(false);
+  const { monthly, yearly } = usePlanPrices();
+  const savePercent =
+    monthly?.amount && yearly?.amount
+      ? Math.round((1 - yearly.amount / (monthly.amount * 12)) * 100)
+      : null;
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -90,7 +96,7 @@ export function Landing() {
                 href="/sign-up"
                 className="px-6 py-3 rounded-lg bg-accent text-accent-foreground text-[15px] font-medium hover:opacity-90 transition-opacity"
               >
-                Start journaling for free
+                Start your free 24-hour trial
               </Link>
               <Link
                 href="/sign-in"
@@ -99,6 +105,9 @@ export function Landing() {
                 Log in
               </Link>
             </div>
+            <p className="mt-4 text-xs text-muted">
+              No credit card to start. {monthly ? `${formatPrice(monthly)}/mo` : "Simple pricing"} after your trial.
+            </p>
           </section>
         </FadeIn>
 
@@ -137,6 +146,66 @@ export function Landing() {
           </div>
         </section>
 
+        <section className="px-8 pb-24 max-w-4xl mx-auto">
+          <FadeIn>
+            <h2 className="text-3xl font-bold text-foreground text-center mb-3">
+              Simple pricing
+            </h2>
+            <p className="text-muted text-center max-w-lg mx-auto mb-12">
+              Every account starts with a free 24-hour trial, no credit card
+              required. Keep going with a monthly or yearly plan.
+            </p>
+          </FadeIn>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <FadeIn>
+              <div className="text-left bg-surface border border-border rounded-xl p-6 h-full flex flex-col">
+                <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  Free trial
+                </span>
+                <p className="mt-2 text-2xl font-bold text-foreground">
+                  $0<span className="text-sm font-normal text-muted"> /24 hours</span>
+                </p>
+                <p className="mt-2 text-sm text-muted flex-1">
+                  Full access to everything, no card needed to start.
+                </p>
+              </div>
+            </FadeIn>
+            <FadeIn delayMs={100}>
+              <div className="text-left bg-surface border border-border rounded-xl p-6 h-full flex flex-col">
+                <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  Pro Monthly
+                </span>
+                <p className="mt-2 text-2xl font-bold text-foreground">
+                  {monthly ? formatPrice(monthly) : "…"}
+                  <span className="text-sm font-normal text-muted"> /month</span>
+                </p>
+                <p className="mt-2 text-sm text-muted flex-1">
+                  Everything in DailyLog. Cancel anytime.
+                </p>
+              </div>
+            </FadeIn>
+            <FadeIn delayMs={200}>
+              <div className="relative text-left bg-surface border border-border rounded-xl p-6 h-full flex flex-col">
+                {savePercent !== null && savePercent > 0 && (
+                  <span className="absolute -top-2.5 right-5 px-2 py-0.5 rounded-full bg-accent text-accent-foreground text-[10px] font-semibold">
+                    Save {savePercent}%
+                  </span>
+                )}
+                <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  Pro Yearly
+                </span>
+                <p className="mt-2 text-2xl font-bold text-foreground">
+                  {yearly ? formatPrice(yearly) : "…"}
+                  <span className="text-sm font-normal text-muted"> /year</span>
+                </p>
+                <p className="mt-2 text-sm text-muted flex-1">
+                  Everything in Pro Monthly, one payment a year.
+                </p>
+              </div>
+            </FadeIn>
+          </div>
+        </section>
+
         <FadeIn>
           <section className="px-8 pb-24">
             <div className="max-w-3xl mx-auto text-center bg-surface border border-border rounded-2xl px-8 py-14">
@@ -144,13 +213,13 @@ export function Landing() {
                 Start your first page today
               </h2>
               <p className="text-muted mb-8 max-w-md mx-auto">
-                Free to use, no credit card, ready in under a minute.
+                Free for 24 hours, no credit card to start.
               </p>
               <Link
                 href="/sign-up"
                 className="inline-block px-6 py-3 rounded-lg bg-accent text-accent-foreground text-[15px] font-medium hover:opacity-90 transition-opacity"
               >
-                Start journaling for free
+                Start your free trial
               </Link>
             </div>
           </section>

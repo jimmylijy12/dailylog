@@ -6,7 +6,7 @@ import { PlusIcon, StarIcon } from "./icons";
 
 interface HighlightSectionProps {
   highlights: Highlight[];
-  onAdd: (text: string) => void;
+  onAdd: (text: string) => Promise<boolean>;
   onDelete: (id: string) => void;
 }
 
@@ -17,10 +17,12 @@ export function HighlightSection({
 }: HighlightSectionProps) {
   const [draft, setDraft] = useState("");
 
-  function submit() {
+  async function submit() {
     if (!draft.trim()) return;
-    onAdd(draft);
-    setDraft("");
+    // Only clear the input once the highlight actually saved -- otherwise
+    // a failed add silently throws away what the user typed.
+    const ok = await onAdd(draft);
+    if (ok) setDraft("");
   }
 
   return (
@@ -37,7 +39,7 @@ export function HighlightSection({
               <button
                 onClick={() => onDelete(h.id)}
                 aria-label="Delete highlight"
-                className="opacity-0 group-hover:opacity-100 text-muted hover:text-accent text-sm transition-opacity"
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted hover:text-accent text-sm transition-opacity"
               >
                 ×
               </button>
@@ -58,7 +60,7 @@ export function HighlightSection({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
           }}
           placeholder="Note something worth remembering..."
           className="w-full text-sm bg-transparent outline-none placeholder:text-muted text-foreground"

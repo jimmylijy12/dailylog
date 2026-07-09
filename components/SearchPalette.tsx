@@ -35,6 +35,15 @@ interface SearchPaletteProps {
   onNavigate: (view: View) => void;
 }
 
+interface Entry {
+  id: string;
+  section: string;
+  icon: React.ReactNode;
+  label: string;
+  hint?: React.ReactNode;
+  onClick: () => void;
+}
+
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd className="px-1.5 py-0.5 rounded border border-border bg-background text-[11px] text-muted font-sans">
@@ -47,17 +56,25 @@ function Row({
   icon,
   label,
   hint,
+  selected,
   onClick,
+  rowRef,
 }: {
   icon: React.ReactNode;
   label: string;
   hint?: React.ReactNode;
+  selected: boolean;
   onClick: () => void;
+  rowRef: (el: HTMLButtonElement | null) => void;
 }) {
   return (
     <button
+      ref={rowRef}
       onClick={onClick}
-      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground hover:bg-foreground/5 transition-colors"
+      onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })}
+      className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground transition-colors ${
+        selected ? "bg-foreground/5" : "hover:bg-foreground/5"
+      }`}
     >
       <span className="text-muted">{icon}</span>
       <span className="flex-1 text-left truncate">{label}</span>
@@ -85,11 +102,14 @@ export function SearchPalette({
   onNavigate,
 }: SearchPaletteProps) {
   const [query, setQuery] = useState("");
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     if (open) {
       setQuery("");
+      setSelectedIndex(0);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
@@ -111,12 +131,144 @@ export function SearchPalette({
     };
   }, [query, days, journals, todos, highlights]);
 
-  if (!open) return null;
-
   function go(view: View) {
     onNavigate(view);
     onClose();
   }
+
+  const entries: Entry[] = useMemo(() => {
+    if (results === null) {
+      const list: Entry[] = [];
+      for (const item of recent) {
+        list.push({
+          id: `recent:${item.key}`,
+          section: "Recently viewed",
+          icon: <CalendarIcon />,
+          label: item.label,
+          onClick: () => go(item.view),
+        });
+      }
+      list.push(
+        {
+          id: "nav:today",
+          section: "Navigation",
+          icon: <CalendarIcon />,
+          label: "Go to Today",
+          hint: (
+            <>
+              <Kbd>G</Kbd>
+              <span className="text-xs text-muted">then</span>
+              <Kbd>T</Kbd>
+            </>
+          ),
+          onClick: () => go({ type: "day", date: todayKey() }),
+        },
+        {
+          id: "nav:upcoming",
+          section: "Navigation",
+          icon: <CalendarIcon />,
+          label: "Go to Upcoming",
+          hint: (
+            <>
+              <Kbd>G</Kbd>
+              <span className="text-xs text-muted">then</span>
+              <Kbd>U</Kbd>
+            </>
+          ),
+          onClick: () => go({ type: "upcoming" }),
+        },
+        {
+          id: "nav:journals",
+          section: "Navigation",
+          icon: <BookIcon />,
+          label: "Go to Journals",
+          hint: (
+            <>
+              <Kbd>G</Kbd>
+              <span className="text-xs text-muted">then</span>
+              <Kbd>J</Kbd>
+            </>
+          ),
+          onClick: () => go({ type: "journals" }),
+        },
+        {
+          id: "nav:highlights",
+          section: "Navigation",
+          icon: <StarIcon width={13} height={13} />,
+          label: "Go to Highlights",
+          onClick: () => go({ type: "highlights" }),
+        },
+        {
+          id: "nav:calendar",
+          section: "Navigation",
+          icon: <GridIcon width={14} height={14} />,
+          label: "Go to Calendar",
+          hint: (
+            <>
+              <Kbd>G</Kbd>
+              <span className="text-xs text-muted">then</span>
+              <Kbd>C</Kbd>
+            </>
+          ),
+          onClick: () => go({ type: "calendar" }),
+        }
+      );
+      return list;
+    }
+
+    const list: Entry[] = [];
+    for (const d of results.days) {
+      list.push({
+        id: `day:${d.date}`,
+        section: "Days",
+        icon: <CalendarIcon />,
+        label: dayTabLabel(d.date),
+        onClick: () => go({ type: "day", date: d.date }),
+      });
+    }
+    for (const j of results.journals) {
+      list.push({
+        id: `journal:${j.id}`,
+        section: "Journals",
+        icon: <BookIcon />,
+        label: journalTitle(j),
+        onClick: () => go({ type: "journal", journalId: j.id }),
+      });
+    }
+    for (const t of results.todos) {
+      list.push({
+        id: `todo:${t.id}`,
+        section: "Todos",
+        icon: <CheckIcon width={12} height={12} />,
+        label: t.text,
+        hint: <span className="text-xs text-muted">{dayTabLabel(t.dayDate)}</span>,
+        onClick: () => go({ type: "day", date: t.dayDate }),
+      });
+    }
+    for (const h of results.highlights) {
+      list.push({
+        id: `highlight:${h.id}`,
+        section: "Highlights",
+        icon: <StarIcon width={13} height={13} />,
+        label: h.text,
+        hint: <span className="text-xs text-muted">{dayTabLabel(h.dayDate)}</span>,
+        onClick: () => go({ type: "day", date: h.dayDate }),
+      });
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results, recent]);
+
+  const clampedIndex = Math.min(selectedIndex, Math.max(entries.length - 1, 0));
+
+  useEffect(() => {
+    const id = entries[clampedIndex]?.id;
+    if (id) rowRefs.current[id]?.scrollIntoView({ block: "nearest" });
+  }, [clampedIndex, entries]);
+
+  if (!open) return null;
+
+  let lastSection: string | null = null;
 
   return (
     <div
@@ -133,7 +285,18 @@ export function SearchPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
+              if (e.key === "Escape") {
+                onClose();
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSelectedIndex((i) => Math.min(i + 1, entries.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSelectedIndex((i) => Math.max(i - 1, 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                entries[clampedIndex]?.onClick();
+              }
             }}
             placeholder="Search or type a command..."
             className="w-full bg-transparent outline-none text-[15px] placeholder:text-muted text-foreground"
@@ -142,149 +305,30 @@ export function SearchPalette({
         </div>
 
         <div className="max-h-[50vh] overflow-y-auto pb-2">
-          {results === null ? (
-            <>
-              {recent.length > 0 && (
-                <>
-                  <SectionLabel>Recently viewed</SectionLabel>
-                  {recent.map((item) => (
-                    <Row
-                      key={item.key}
-                      icon={<CalendarIcon />}
-                      label={item.label}
-                      onClick={() => go(item.view)}
-                    />
-                  ))}
-                </>
-              )}
-              <SectionLabel>Navigation</SectionLabel>
-              <Row
-                icon={<CalendarIcon />}
-                label="Go to Today"
-                hint={
-                  <>
-                    <Kbd>G</Kbd>
-                    <span className="text-xs text-muted">then</span>
-                    <Kbd>T</Kbd>
-                  </>
-                }
-                onClick={() => go({ type: "day", date: todayKey() })}
-              />
-              <Row
-                icon={<CalendarIcon />}
-                label="Go to Upcoming"
-                hint={
-                  <>
-                    <Kbd>G</Kbd>
-                    <span className="text-xs text-muted">then</span>
-                    <Kbd>U</Kbd>
-                  </>
-                }
-                onClick={() => go({ type: "upcoming" })}
-              />
-              <Row
-                icon={<BookIcon />}
-                label="Go to Journals"
-                hint={
-                  <>
-                    <Kbd>G</Kbd>
-                    <span className="text-xs text-muted">then</span>
-                    <Kbd>J</Kbd>
-                  </>
-                }
-                onClick={() => go({ type: "journals" })}
-              />
-              <Row
-                icon={<StarIcon width={13} height={13} />}
-                label="Go to Highlights"
-                onClick={() => go({ type: "highlights" })}
-              />
-              <Row
-                icon={<GridIcon width={14} height={14} />}
-                label="Go to Calendar"
-                hint={
-                  <>
-                    <Kbd>G</Kbd>
-                    <span className="text-xs text-muted">then</span>
-                    <Kbd>C</Kbd>
-                  </>
-                }
-                onClick={() => go({ type: "calendar" })}
-              />
-            </>
+          {entries.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted text-center">
+              No results for “{query.trim()}”
+            </p>
           ) : (
-            <>
-              {results.days.length > 0 && (
-                <>
-                  <SectionLabel>Days</SectionLabel>
-                  {results.days.map((d) => (
-                    <Row
-                      key={d.date}
-                      icon={<CalendarIcon />}
-                      label={dayTabLabel(d.date)}
-                      onClick={() => go({ type: "day", date: d.date })}
-                    />
-                  ))}
-                </>
-              )}
-              {results.journals.length > 0 && (
-                <>
-                  <SectionLabel>Journals</SectionLabel>
-                  {results.journals.map((j) => (
-                    <Row
-                      key={j.id}
-                      icon={<BookIcon />}
-                      label={journalTitle(j)}
-                      onClick={() => go({ type: "journal", journalId: j.id })}
-                    />
-                  ))}
-                </>
-              )}
-              {results.todos.length > 0 && (
-                <>
-                  <SectionLabel>Todos</SectionLabel>
-                  {results.todos.map((t) => (
-                    <Row
-                      key={t.id}
-                      icon={<CheckIcon width={12} height={12} />}
-                      label={t.text}
-                      hint={
-                        <span className="text-xs text-muted">
-                          {dayTabLabel(t.dayDate)}
-                        </span>
-                      }
-                      onClick={() => go({ type: "day", date: t.dayDate })}
-                    />
-                  ))}
-                </>
-              )}
-              {results.highlights.length > 0 && (
-                <>
-                  <SectionLabel>Highlights</SectionLabel>
-                  {results.highlights.map((h) => (
-                    <Row
-                      key={h.id}
-                      icon={<StarIcon width={13} height={13} />}
-                      label={h.text}
-                      hint={
-                        <span className="text-xs text-muted">
-                          {dayTabLabel(h.dayDate)}
-                        </span>
-                      }
-                      onClick={() => go({ type: "day", date: h.dayDate })}
-                    />
-                  ))}
-                </>
-              )}
-              {results.days.length === 0 &&
-                results.journals.length === 0 &&
-                results.todos.length === 0 &&
-                results.highlights.length === 0 && (
-                  <p className="px-4 py-6 text-sm text-muted text-center">
-                    No results for “{query.trim()}”
-                  </p>
-                )}
-            </>
+            entries.map((entry, i) => {
+              const showSection = entry.section !== lastSection;
+              lastSection = entry.section;
+              return (
+                <div key={entry.id}>
+                  {showSection && <SectionLabel>{entry.section}</SectionLabel>}
+                  <Row
+                    icon={entry.icon}
+                    label={entry.label}
+                    hint={entry.hint}
+                    selected={i === clampedIndex}
+                    onClick={entry.onClick}
+                    rowRef={(el) => {
+                      rowRefs.current[entry.id] = el;
+                    }}
+                  />
+                </div>
+              );
+            })
           )}
         </div>
       </div>

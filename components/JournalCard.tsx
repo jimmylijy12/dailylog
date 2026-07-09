@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Journal } from "@/lib/types";
 import { formatTimestamp } from "@/lib/dates";
 import { ImageGrid } from "./ImageGrid";
@@ -9,7 +9,7 @@ interface JournalCardProps {
   journal: Journal;
   onTitleChange: (title: string) => void;
   onContentChange: (content: string) => void;
-  onAddImage: (file: File) => void;
+  onAddImage: (file: File) => Promise<boolean>;
   onDeleteImage: (imageId: string) => void;
   onDelete: () => void;
 }
@@ -23,6 +23,8 @@ export function JournalCard({
   onDelete,
 }: JournalCardProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -31,6 +33,22 @@ export function JournalCard({
     el.style.height = `${el.scrollHeight}px`;
   }, [journal.content]);
 
+  useEffect(() => {
+    return () => {
+      if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    };
+  }, []);
+
+  function handleDeleteClick() {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      confirmTimer.current = setTimeout(() => setConfirmingDelete(false), 3000);
+      return;
+    }
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    onDelete();
+  }
+
   return (
     <div className="bg-background border border-border rounded-xl shadow-sm p-6">
       <div className="flex items-center justify-between mb-3">
@@ -38,10 +56,15 @@ export function JournalCard({
           {formatTimestamp(journal.createdAt)}
         </span>
         <button
-          onClick={onDelete}
-          className="text-xs text-muted hover:text-accent transition-colors"
+          onClick={handleDeleteClick}
+          onBlur={() => setConfirmingDelete(false)}
+          className={`text-xs transition-colors ${
+            confirmingDelete
+              ? "text-red-500 font-medium hover:text-red-600"
+              : "text-muted hover:text-accent"
+          }`}
         >
-          Delete
+          {confirmingDelete ? "Confirm delete?" : "Delete"}
         </button>
       </div>
 

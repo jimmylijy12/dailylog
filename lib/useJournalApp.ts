@@ -45,7 +45,9 @@ export function useJournalApp() {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(initialView);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const syncErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
     const [todosRes, journalsRes, highlightsRes] = await Promise.all([
@@ -116,11 +118,37 @@ export function useJournalApp() {
     if (isSignedIn) refresh();
   }, [isSignedIn, refresh]);
 
+  // Surfaces a message for a few seconds. Doesn't touch local state by
+  // itself -- see reportSyncError below for the variant that also re-syncs
+  // from the DB, which most call sites want but journal autosave (still
+  // actively being typed into) deliberately doesn't.
+  const showSyncError = useCallback((message: string) => {
+    setSyncError(message);
+    if (syncErrorTimer.current) clearTimeout(syncErrorTimer.current);
+    syncErrorTimer.current = setTimeout(() => setSyncError(null), 6000);
+  }, []);
+
+  // Surfaces a message and re-syncs from the DB, so a failed optimistic
+  // update (todo toggled, journal deleted, etc.) doesn't silently leave the
+  // UI showing something that was never actually saved.
+  const reportSyncError = useCallback(
+    (message: string) => {
+      showSyncError(message);
+      refresh();
+    },
+    [refresh, showSyncError]
+  );
+
+  function dismissSyncError() {
+    if (syncErrorTimer.current) clearTimeout(syncErrorTimer.current);
+    setSyncError(null);
+  }
+
   // ---- Todos ----
 
-  async function addTodo(dayDate: string, text: string) {
+  async function addTodo(dayDate: string, text: string): Promise<boolean> {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const { data, error } = await supabase
       .from("todos")
       .insert({ day_date: dayDate, text: trimmed })
@@ -128,7 +156,8 @@ export function useJournalApp() {
       .single();
     if (error || !data) {
       console.error("Failed to add todo", error);
-      return;
+      reportSyncError("Couldn't add that todo -- try again.");
+      return false;
     }
     setTodos((prev) => [
       ...prev,
@@ -140,6 +169,7 @@ export function useJournalApp() {
         dueDate: data.due_date,
       },
     ]);
+    return true;
   }
 
   async function toggleTodo(id: string) {
@@ -148,13 +178,19 @@ export function useJournalApp() {
     const done = !todo.done;
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, done } : t)));
     const { error } = await supabase.from("todos").update({ done }).eq("id", id);
-    if (error) console.error("Failed to update todo", error);
+    if (error) {
+      console.error("Failed to update todo", error);
+      reportSyncError("Couldn't update that todo -- try again.");
+    }
   }
 
   async function deleteTodo(id: string) {
     setTodos((prev) => prev.filter((t) => t.id !== id));
     const { error } = await supabase.from("todos").delete().eq("id", id);
-    if (error) console.error("Failed to delete todo", error);
+    if (error) {
+      console.error("Failed to delete todo", error);
+      reportSyncError("Couldn't delete that todo -- try again.");
+    }
   }
 
   async function setTodoDueDate(id: string, dueDate: string | null) {
@@ -165,7 +201,10 @@ export function useJournalApp() {
       .from("todos")
       .update({ due_date: dueDate })
       .eq("id", id);
-    if (error) console.error("Failed to set due date", error);
+    if (error) {
+      console.error("Failed to set due date", error);
+      reportSyncError("Couldn't set that due date -- try again.");
+    }
   }
 
   // ---- Journals ----
@@ -178,6 +217,7 @@ export function useJournalApp() {
       .single();
     if (error || !data) {
       console.error("Failed to add journal", error);
+      reportSyncError("Couldn't create a new journal entry -- try again.");
       return null;
     }
     const journal: Journal = {
@@ -207,11 +247,24 @@ export function useJournalApp() {
     const key = `${id}:${field}`;
     clearTimeout(saveTimers.current[key]);
     saveTimers.current[key] = setTimeout(async () => {
-      const { error } = await supabase
-        .from("journals")
-        .update({ [field]: value, updated_at: updatedAt })
-        .eq("id", id);
-      if (error) console.error(`Failed to save journal ${field}`, error);
+      const attempt = () =>
+        supabase
+          .from("journals")
+          .update({ [field]: value, updated_at: updatedAt })
+          .eq("id", id);
+      let { error } = await attempt();
+      if (error) {
+        // One retry for a transient blip before bothering the user --
+        // don't call reportSyncError's refresh() here, it would blow away
+        // whatever the user has typed since this save was scheduled.
+        ({ error } = await attempt());
+      }
+      if (error) {
+        console.error(`Failed to save journal ${field}`, error);
+        showSyncError(
+          "Couldn't save your last edit -- check your connection and don't close this tab yet."
+        );
+      }
     }, 600);
   }
 
@@ -231,17 +284,27 @@ export function useJournalApp() {
         ? { type: "day", date: journal?.dayDate ?? todayKey() }
         : v
     );
+    // DB row first, storage cleanup second: if the DB delete fails, the
+    // journal_images rows (and their storage paths) are still intact, so
+    // nothing goes orphaned. Doing storage first (the old order) meant a
+    // failed DB delete left journal_images rows pointing at files that were
+    // already gone.
+    const { error } = await supabase.from("journals").delete().eq("id", id);
+    if (error) {
+      console.error("Failed to delete journal", error);
+      reportSyncError("Couldn't delete that journal entry -- try again.");
+      return;
+    }
     if (journal && journal.images.length > 0) {
       await supabase.storage
         .from(BUCKET)
         .remove(journal.images.map((img) => img.storagePath));
     }
-    const { error } = await supabase.from("journals").delete().eq("id", id);
-    if (error) console.error("Failed to delete journal", error);
   }
 
-  async function addJournalImage(journalId: string, file: File) {
-    if (!userId) return;
+  async function addJournalImage(journalId: string, file: File): Promise<boolean> {
+    if (!userId) return false;
+    let uploadedPath: string | null = null;
     try {
       const blob = await resizeImage(file);
       const path = `${userId}/journals/${journalId}/${crypto.randomUUID()}.jpg`;
@@ -249,6 +312,7 @@ export function useJournalApp() {
         .from(BUCKET)
         .upload(path, blob, { contentType: "image/jpeg" });
       if (uploadError) throw uploadError;
+      uploadedPath = path;
 
       const { data, error } = await supabase
         .from("journal_images")
@@ -274,8 +338,16 @@ export function useJournalApp() {
             : j
         )
       );
+      return true;
     } catch (err) {
       console.error("Failed to upload journal image", err);
+      if (uploadedPath) {
+        // The blob made it to storage but the DB row never did -- clean up
+        // rather than leaking a file with nothing pointing at it.
+        await supabase.storage.from(BUCKET).remove([uploadedPath]);
+      }
+      showSyncError("Couldn't upload that photo -- try again.");
+      return false;
     }
   }
 
@@ -290,19 +362,26 @@ export function useJournalApp() {
           : j
       )
     );
-    await supabase.storage.from(BUCKET).remove([image.storagePath]);
+    // DB row first, storage second -- same reasoning as deleteJournal: a
+    // failed DB delete shouldn't leave a journal_images row pointing at an
+    // already-removed file.
     const { error } = await supabase
       .from("journal_images")
       .delete()
       .eq("id", imageId);
-    if (error) console.error("Failed to delete journal image", error);
+    if (error) {
+      console.error("Failed to delete journal image", error);
+      reportSyncError("Couldn't delete that photo -- try again.");
+      return;
+    }
+    await supabase.storage.from(BUCKET).remove([image.storagePath]);
   }
 
   // ---- Highlights ----
 
-  async function addHighlight(dayDate: string, text: string) {
+  async function addHighlight(dayDate: string, text: string): Promise<boolean> {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const { data, error } = await supabase
       .from("highlights")
       .insert({ day_date: dayDate, text: trimmed })
@@ -310,7 +389,8 @@ export function useJournalApp() {
       .single();
     if (error || !data) {
       console.error("Failed to add highlight", error);
-      return;
+      reportSyncError("Couldn't add that highlight -- try again.");
+      return false;
     }
     setHighlights((prev) => [
       ...prev,
@@ -321,12 +401,16 @@ export function useJournalApp() {
         createdAt: data.created_at,
       },
     ]);
+    return true;
   }
 
   async function deleteHighlight(id: string) {
     setHighlights((prev) => prev.filter((h) => h.id !== id));
     const { error } = await supabase.from("highlights").delete().eq("id", id);
-    if (error) console.error("Failed to delete highlight", error);
+    if (error) {
+      console.error("Failed to delete highlight", error);
+      reportSyncError("Couldn't delete that highlight -- try again.");
+    }
   }
 
   // ---- Derived ----
@@ -388,6 +472,8 @@ export function useJournalApp() {
     journalsByLastEdit,
     highlightsByDay,
     streak,
+    syncError,
+    dismissSyncError,
     addTodo,
     toggleTodo,
     deleteTodo,

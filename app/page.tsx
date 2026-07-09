@@ -304,6 +304,19 @@ function JournalApp() {
         initialSection={settingsSection}
       />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+
+      {app.syncError && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-3 rounded-lg bg-foreground text-background text-sm shadow-lg max-w-md">
+          <span className="flex-1">{app.syncError}</span>
+          <button
+            onClick={app.dismissSyncError}
+            aria-label="Dismiss"
+            className="shrink-0 text-background/70 hover:text-background"
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }

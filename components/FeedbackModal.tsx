@@ -22,6 +22,7 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -29,18 +30,21 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
     setMessage("");
     setCategory("bug");
     setSent(false);
+    setError(null);
     onClose();
   }
 
   async function submit() {
     if (!message.trim()) return;
     setSubmitting(true);
-    const { error } = await supabase
+    setError(null);
+    const { error: submitError } = await supabase
       .from("feedback")
       .insert({ category, message: message.trim() });
     setSubmitting(false);
-    if (error) {
-      console.error("Failed to submit feedback", error);
+    if (submitError) {
+      console.error("Failed to submit feedback", submitError);
+      setError("Couldn't send that -- check your connection and try again.");
       return;
     }
     setSent(true);
@@ -104,6 +108,10 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                 rows={5}
                 className="w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-accent/60 transition-colors placeholder:text-muted mb-4"
               />
+
+              {error && (
+                <p className="text-sm text-red-500 mb-4">{error}</p>
+              )}
 
               <button
                 onClick={submit}
