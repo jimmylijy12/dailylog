@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import {
   PlusIcon,
   SearchIcon,
@@ -47,9 +48,7 @@ export function LandingDemo() {
       <div className="flex h-[440px]">
         <aside className="w-48 shrink-0 border-r border-border bg-background hidden sm:flex flex-col py-3 px-2">
           <div className="flex items-center gap-2 px-2 py-2 mb-2">
-            <span className="w-5 h-5 rounded-md bg-accent text-accent-foreground flex items-center justify-center">
-              <BookIcon width={11} height={11} />
-            </span>
+            <Image src="/logo.png" alt="" width={20} height={20} className="w-5 h-5 rounded-md" />
             <span className="text-xs font-semibold text-foreground">
               DailyLog
             </span>

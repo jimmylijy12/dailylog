@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { CalendarIcon, BookIcon, CheckIcon, StarIcon } from "./icons";
 import { LandingDemo } from "./LandingDemo";
 import { FadeIn } from "./FadeIn";
@@ -57,9 +58,13 @@ export function Landing() {
       >
         <div className="flex items-center justify-between px-8 h-16 max-w-6xl mx-auto w-full">
           <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-accent text-accent-foreground flex items-center justify-center">
-              <BookIcon width={15} height={15} />
-            </span>
+            <Image
+              src="/logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-lg"
+            />
             <span className="text-[15px] font-semibold text-foreground">
               DailyLog
             </span>
