@@ -45,6 +45,7 @@ function JournalApp() {
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const pendingG = useRef(false);
   const pendingGTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   const navigate = useCallback(
     (next: View) => {
@@ -83,6 +84,15 @@ function JournalApp() {
     },
     [setView, app.journals]
   );
+
+  // Reset scroll on every view change -- the scrollable <main> is a single
+  // persistent DOM node across navigations (view swaps content, it doesn't
+  // remount), so without this a new page opens wherever the previous one
+  // happened to be scrolled to instead of at the top.
+  const currentViewKey = viewKey(view);
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [currentViewKey]);
 
   const handleNewJournal = useCallback(async () => {
     const date = view.type === "day" ? view.date : todayKey();
@@ -168,7 +178,7 @@ function JournalApp() {
         />
       </div>
 
-      <main className="flex-1 overflow-y-auto bg-surface relative">
+      <main ref={mainRef} className="flex-1 overflow-y-auto bg-surface relative">
         {!sidebarOpen && (
           <button
             onClick={() => setSidebarOpen(true)}
