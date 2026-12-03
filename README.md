@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DailyLog
 
-## Getting Started
+One calm page per day. Journal entries, todos with deadlines, photos and highlights all live on that day's page, instead of being scattered across a notes app, a to-do app and a camera roll.
 
-First, run the development server:
+[**Live at daily-log.app**](https://daily-log.app) · [Full write-up on jimmylijunyu.com](https://jimmylijunyu.com/projects/dailylog)
+
+![DailyLog day page](docs/hero.jpg)
+
+<p>
+  <img src="docs/calendar.jpg" width="49%" alt="Calendar view with todos, journals and highlights across the month">
+  <img src="docs/dark-mode.jpg" width="49%" alt="Today page in the Midnight dark theme">
+</p>
+
+## Features
+
+- **Day pages:** journal, todos with due dates, photos and highlights for each day.
+- **Journals grid and calendar:** two other views of the same data. The calendar lays the whole month out at a glance.
+- **Real-time autosave** while you write.
+- **Themes:** light, dark or system appearance, nine accent colours, and eight one-click presets.
+- **Streaks:** derived from your entries rather than stored as a counter, so they can't drift out of sync.
+- **Subscriptions:** a 24-hour free trial with no card required, then Stripe billing with a customer portal.
+
+## Engineering notes
+
+**The paywall is enforced by the database, not the browser.** The trial window is set once, server-side, at signup. Row-level security on the data tables enforces it. The client-side hook only mirrors that value for the UI.
+
+**Checkout races the webhook.** Stripe redirects back the moment checkout succeeds, but the webhook that marks the subscription active can land a moment later, and in production it took longer than in local testing with the Stripe CLI. After checkout, the app polls the subscription status every 1.5 s for up to 45 s, then offers a manual retry. Someone who has just paid never sees a false paywall.
+
+**Optimistic UI, with one exception.** Checking off a todo or deleting a highlight updates instantly and writes to Supabase in the background. If the write fails, a banner appears and the app re-syncs from the database. Journal writing is the exception. Saves are debounced 600 ms after the last keystroke, with one automatic retry, and a failed save does *not* re-sync, because that would overwrite whatever you've typed since.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| App | Next.js, React, TypeScript, Tailwind CSS |
+| Database & storage | Supabase (Postgres, Storage) with row-level security |
+| Payments | Stripe (subscriptions, webhooks, customer portal) |
+| Monitoring | Sentry |
+| Deployment | Vercel |
+
+## Running locally
 
 ```bash
+cp .env.example .env.local   # Supabase, Stripe and Sentry keys
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+To test billing locally, forward Stripe webhooks with `stripe listen --forward-to localhost:3000/api/stripe/webhook`. Set `NEXT_PUBLIC_PAYWALL_ENABLED=false` to skip the paywall entirely.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Built solo by [Jimmy (Junyu) Li](https://jimmylijunyu.com).
